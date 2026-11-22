@@ -79,4 +79,6 @@ if [ -f "$rm_md" ]; then
 fi
 echo "created $dest"
 # Projects keep a work journal (_journal/), one template for all: lex-claude/templates/journal.
-[ "$type" = project ] && bash "$HOME/.claude/lex-claude/journal.sh" init "$dest"
+if [ "$type" = project ]; then
+  bash "$HOME/.claude/lex-claude/journal.sh" init "$dest"
+fi
