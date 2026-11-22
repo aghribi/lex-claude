@@ -312,7 +312,18 @@ def fts_query(q):
     return " OR ".join(f'"{w}"' for w in words if len(w) > 1)
 
 
+def embed_query(client, cfg, query):
+    """Return (vector, None), or (None, reason) when Ollama cannot embed."""
+    try:
+        return embed(client, cfg, [query])[0], None
+    except httpx.HTTPStatusError as e:
+        return None, f"{e.response.status_code} {e.response.text.strip()}"
+    except httpx.HTTPError as e:
+        return None, f"{type(e).__name__}: {e}"
+
+
 def search(con, cfg, client, query, k=8, scope=None, pool=60):
+    """Return (hits, warning). Warning is set when only keywords were used."""
     scope_sql = " and d.scope=?" if scope else ""
     params = (scope,) if scope else ()
     ranks = {}
@@ -324,9 +335,15 @@ def search(con, cfg, client, query, k=8, scope=None, pool=60):
         for r, (cid,) in enumerate(rows):
             ranks.setdefault(cid, 0.0)
             ranks[cid] += 1 / (60 + r)
-    v = embed(client, cfg, [query])[0]
-    rows = con.execute(
-        "select rowid, distance from vec_chunks where embedding match ? and k = ?", (pack(v), pool * 3)).fetchall()
+    v, reason = embed_query(client, cfg, query)
+    warning = None
+    if v is None:
+        warning = (f"semantic search unavailable ({cfg['model']} at "
+                   f"{cfg['ollama']}: {reason}); keyword results only")
+        rows = []
+    else:
+        rows = con.execute(
+            "select rowid, distance from vec_chunks where embedding match ? and k = ?", (pack(v), pool * 3)).fetchall()
     r = 0
     for cid, _ in rows:
         if scope and con.execute("select d.scope from chunks c join docs d on d.id=c.doc_id where c.id=?", (cid,)).fetchone()[0] != scope:
@@ -341,13 +358,17 @@ def search(con, cfg, client, query, k=8, scope=None, pool=60):
         path, sc, page, text = con.execute(
             "select d.path, d.scope, c.page, c.text from chunks c join docs d on d.id=c.doc_id where c.id=?", (cid,)).fetchone()
         out.append({"path": path, "scope": sc, "page": page, "score": round(score, 4), "text": text})
-    return out
+    return out, warning
 
 
 def cmd_search(args):
     cfg = load_config()
     con = connect(cfg["db"], readonly=True)
-    for i, h in enumerate(search(con, cfg, httpx.Client(), args.query, args.k, args.scope), 1):
+    hits, warning = search(con, cfg, httpx.Client(), args.query, args.k,
+                           args.scope)
+    if warning:
+        print(f"warning: {warning}", file=sys.stderr)
+    for i, h in enumerate(hits, 1):
         rel = os.path.relpath(h["path"], cfg["root"])
         print(f"\n{i}. {rel}" + (f"  (p. {h['page']})" if h["page"] else "") + f"  [{h['scope']}, {h['score']}]")
         print("   " + re.sub(r"\s+", " ", h["text"])[:300])
@@ -377,12 +398,14 @@ def cmd_serve(args):
     ro = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
     @mcp.tool(annotations=ro)
-    def search_documents(query: str, k: int = 8, scope: str | None = None) -> list[dict]:
+    def search_documents(query: str, k: int = 8, scope: str | None = None) -> dict:
         """Hybrid (keyword + semantic, French and English) search over the user's indexed
         work documents: publications, presentations, proposals, projects, libraries, notes.
         scope: one of the configured scopes (my_outputs, projects, libraries) or None for all.
-        Returns path, page, scope, score and the matching passage."""
-        return search(con, cfg, client, query, min(max(k, 1), 30), scope)
+        Returns results (path, page, scope, score, matching passage), and a warning
+        when the embedding model is unavailable and only keywords were used."""
+        hits, warning = search(con, cfg, client, query, min(max(k, 1), 30), scope)
+        return {"results": hits, "warning": warning} if warning else {"results": hits}
 
     @mcp.tool(annotations=ro)
     def read_document(path: str, page: int | None = None, max_chars: int = 12000) -> str:

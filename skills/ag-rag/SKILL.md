@@ -8,7 +8,7 @@ Local retrieval over `work_space`. Everything stays on the machine: text extract
 ## Searching
 
 Prefer the MCP tools when the `ag-rag` server is connected:
-- `search_documents(query, k=8, scope=None)`: hybrid ranking (BM25 + vectors, reciprocal rank fusion). Scopes: `my_outputs`, `projects`, `libraries`.
+- `search_documents(query, k=8, scope=None)`: hybrid ranking (BM25 + vectors, reciprocal rank fusion). Scopes: `my_outputs`, `projects`, `libraries`. Returns `{"results": [...]}`; when Ollama or the model is unavailable it falls back to keywords and adds a `warning`: tell the user results are keyword-only and name the cause (usually `ollama pull bge-m3`).
 - `read_document(path, page=None)`: full indexed text of a hit, or one page. Only indexed documents are readable.
 - `index_stats()`: counts and freshness.
 
