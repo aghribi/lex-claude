@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Managed by lex-claude. Source: $INSTALL_DIR/statusline-command.sh
-# Renders: ➜ dir git:(branch) ✗ identity lang:xx tok:Nk genN ←predecessor
+# Renders: ➜ dir git:(branch) ✗ identity lang:xx tok:Nk 5h:N% 7d:N% genN ←predecessor
 
 set -u
 input=$(cat)
@@ -49,14 +49,7 @@ if [ -f "$LEX_MODEL_FILE" ]; then
 fi
 
 tok_info=""
-ctx_tokens=$(j '.context_window.used_tokens // empty')
-if [ -z "$ctx_tokens" ]; then
-    ctx_used=$(j '.context_window.used_percentage // empty')
-    if [ -n "$ctx_used" ]; then
-        total=$(j '.context_window.total_tokens // .context_window.window_size // 1000000')
-        ctx_tokens=$(awk -v u="$ctx_used" -v t="$total" 'BEGIN{printf "%d", u*t/100}')
-    fi
-fi
+ctx_tokens=$(j '.context_window.total_input_tokens // empty')
 if [ -n "$ctx_tokens" ]; then
     threshold=${LEX_CLAUDE_DUMB_ZONE_TOKENS:-300000}
     k=$(awk -v t="$ctx_tokens" 'BEGIN{printf "%d", t/1000}')
@@ -66,6 +59,23 @@ if [ -n "$ctx_tokens" ]; then
         tok_info=$(printf " \033[2;37mtok:%dk\033[0m" "$k")
     fi
 fi
+
+# Subscription usage limits; red with reset time once past the
+# threshold, the cue to hand off and switch account.
+usage_info=""
+usage_warn=${LEX_CLAUDE_USAGE_WARN_PCT:-85}
+for w in five_hour:5h:%H:%M "seven_day:7d:%a %H:%M"; do
+    label=${w#*:}; fmt=${label#*:}; label=${label%%:*}
+    pct=$(j ".rate_limits.${w%%:*}.used_percentage // empty")
+    [ -z "$pct" ] && continue
+    pct=$(printf '%.0f' "$pct")
+    if [ "$pct" -ge "$usage_warn" ] 2>/dev/null; then
+        reset=$(date -r "$(j ".rate_limits.${w%%:*}.resets_at")" "+$fmt" 2>/dev/null)
+        usage_info+=$(printf " \033[1;31m%s:%d%%→%s\033[0m" "$label" "$pct" "$reset")
+    else
+        usage_info+=$(printf " \033[2;37m%s:%d%%\033[0m" "$label" "$pct")
+    fi
+done
 
 # Succession lineage, written by succeed.sh on handover and by `ag lineage link`:
 # "gen<TAB>predecessor-id[<TAB>link]".
@@ -77,5 +87,5 @@ if [ -n "$session_id" ] && [ -f "$LEX_LINEAGE_FILE" ]; then
     [ -n "${gen:-}" ] && [ -n "${parent:-}" ] && lineage_info=$(printf " \033[2;36mgen%s ←%s\033[0m" "$gen" "$(printf '%s' "${parent:0:8}" | tr 'A-Z' 'a-z')")
 fi
 
-printf "\033[1;32m➜\033[0m  \033[0;36m%s\033[0m%s%s%s%s%s%s" \
-    "$dir_name" "$git_info" "$ident_info" "$model_info" "$lang_info" "$tok_info" "$lineage_info"
+printf "\033[1;32m➜\033[0m  \033[0;36m%s\033[0m%s%s%s%s%s%s%s" \
+    "$dir_name" "$git_info" "$ident_info" "$model_info" "$lang_info" "$tok_info" "$usage_info" "$lineage_info"
