@@ -104,6 +104,7 @@ Docs, README, code comments, commits, PRs, tickets, error messages, blog, chat. 
 - Concise style, always. PR descriptions, Jira tickets, GitHub comments: concise. People scan, they don't read novels. Title + a few bullets, link out for details. No recap of the obvious, no filler, no marketing.
 
 # Tools
+- **Shells: zsh and fish.** Any shell function, alias or env setup goes to both: `~/.zshrc` and `~/.config/fish/functions/<name>.fish` (or `conf.d/`). cmux tabs run fish.
 - `agent-browser` (`/opt/homebrew/bin/agent-browser`): browser automation. Daemon persists, chain with `&&`.
   - **Read the shipped skill before first use.** `agent-browser skills get core --full` (version-matched with the CLI: workflow patterns, ref/selector usage, examples). Specialized skills via `skills list` / `skills get <name>` (electron, slack, exploratory testing, cloud providers). Never guess commands from memory or flag docs alone.
   - **Code-first, vision last.** Read the page with `eval`/`get` (CDP round-trip, milliseconds, output sized to the ask), not snapshot/screenshot per step. Screenshot only to verify rendering (broken CSS, overlap, canvas/WebGL). OCR-ing pixels the DOM already exposes is waste.
