@@ -158,6 +158,28 @@ brew upgrade agent-browser && brew pin agent-browser   # stock stays at the same
 
 Check: `agent-browser-bg --auto-connect tab new https://example.com` opens a tab and your terminal keeps focus. Background tabs cannot be screenshotted; run `agent-browser-bg bringtofront` first. Once upstream ships the fix: `brew unpin agent-browser && brew upgrade agent-browser`, delete the clone and the symlink, and drop the `agent-browser-bg` line from `RULES.md`.
 
+### Additional Claude accounts
+
+One config directory per account, named by an alias. Identity, rules, settings, skills and session history (`projects/`: transcripts and project memory) are shared; logins stay separate.
+
+```bash
+ag account add lc --main      # alias for ~/.claude (symlink ~/.claude-lc)
+ag account add perso          # ~/.claude-perso, shared names symlinked to ~/.claude
+ag account list               # alias, directory, signed-in email
+```
+
+`account add` also writes the launcher `claude-<alias>` for zsh (`~/.zshrc`) and fish (`~/.config/fish/functions/`). Sign in once per account: `claude-perso` in a new tab, then `/login`. Logins are keyed on the directory path: renaming an account directory logs it out. Plugins and MCP servers are set up per account. Never copy `.claude.json` or credential files between accounts.
+
+When an account hits its limit (statusline `5h:`/`7d:` red):
+
+- `/switch <alias>` inside the session: once the turn ends, the session stops and resumes in the same cmux tab on that account, same transcript. `ag switch` runs `move.sh` detached and logs to `state/switch.log`.
+- `ag move --to <alias> [ID...]` from outside: every live session of the other accounts (or the ids given). `--dry-run` lists what would move. A session open in two processes, or sharing its tab with another session, is skipped with its resume line. `ag move --restart` restarts idle sessions in place to load changed hooks.
+- Journal handoff, cheaper on a long session: write the session note and `STATUS.md`, then start a fresh session with `claude-<alias>`.
+
+Background agents, shells and monitors do not survive a move; the kickoff prompt says so.
+
+Ported from MagicLex/lex-claude `move.sh`, without its team mode.
+
 ## Kill switches (env vars)
 
 Three escape hatches if you want to neutralise a piece without uninstalling.
@@ -337,6 +359,7 @@ lex-claude/
 ├── etat.sh                      ← SessionStart état: active identity + live git + memory recall
 ├── master.sh                    ← drift authority: judges identity/rules/project load
 ├── succeed.sh                   ← Stop-hook token trigger + successor watch + succession reroll loop
+├── move.sh                      ← ag move: live sessions to another account (cmux)
 ├── memory.py                    ← persistent project memory: forget-by-use + write-time supersession
 ├── journal.sh                   ← per-project work journal (<project>/_journal/): SessionStart load, ag journal
 ├── templates/journal/           ← STATUS.md, RESULTS.md, README.md copied by ag journal init

@@ -101,6 +101,10 @@ Usage:
   lex-claude sessions [terms...] [-n N]              Find sessions across all projects by their prompts; prints date, folder and resume command.
   lex-claude lineage [--all] [--folder DIR]          Succession lines touching the folder (default: here), as trees: generation, kind, last activity, last prompt, resume command of each tip.
   lex-claude lineage link --parent ID [--child ID]   Attach a hand-started session (default: the current one) to a line as the next generation.
+  lex-claude move --to <alias> [--dry-run] [ID...]   Resume live sessions on another account in their cmux surfaces (usage limit hit).
+  lex-claude move --restart [--message TEXT] [ID...]   Restart idle live sessions in place, each on its own account, to load changed hooks and env.
+  lex-claude account [list] | add <alias> [--main]   Claude accounts: list aliases and signed-in emails; add one (~/.claude-<alias>, launcher claude-<alias> in zsh and fish).
+  lex-claude switch <alias>                          From inside a session (/switch): move it to that account once its turn ends.
   lex-claude task add|list|set|done|status|show|sync [args]   Tasks as notes in the Obsidian vault (05_tasks/), with project, tags and the session that set them, synced with mail tagged todo and the Reminders list "ag tasks". See 'ag task --help'.
   lex-claude usage                                   Report which commands/skills get used (and which never do). Debloat aid.
   lex-claude journal init|show|check|all|root        Per-project journal in <project>/_journal/ (STATUS, RESULTS, session notes). Injected at SessionStart only inside that project.
@@ -1314,6 +1318,10 @@ Available subcommands (run with `ag <cmd>`):
 - `rag update|index|embed [--scope S] [--prune] [--minutes M]`  refresh the index (one run at a time)
 - `sessions [terms...] [-n N]`                find sessions across all projects by their prompts: date, folder, resume command
 - `lineage [--all]`, `lineage link --parent ID`  succession lines touching this folder as trees; link attaches a hand-started session
+- `move --to <alias> [--dry-run] [ID...]`  resume live sessions on another account (usage limit hit)
+- `move --restart [--message TEXT] [ID...]`   restart idle live sessions in place on their own account, to load changed hooks and env
+- `account [list]`, `account add <alias> [--main]`  Claude accounts and their signed-in emails; add creates ~/.claude-<alias> and the claude-<alias> launcher (zsh, fish)
+- `switch <alias>`                            move the calling session to that account once its turn ends (behind /switch)
 - `task add "<text> [#tag] [@project]" [--due D]`  add a task note in the vault (05_tasks/); project from the folder, session id recorded
 - `task list [-p P|--here] [-t T] [-s S]`     open tasks (open + waiting by default)
 - `task done|show <ref>`, `task status <ref> open|waiting|done`  ref = part of the task file name
@@ -1488,6 +1496,70 @@ cmd_sessions() {
   [ -f "$script" ] || die "ag_sessions.py not found (run 'ag update')"
   command -v uv >/dev/null 2>&1 || die "uv not found"
   exec uv run -q --no-project "$script" "$@"
+}
+
+# Claude accounts: main is ~/.claude, <alias> is ~/.claude-<alias> (README:
+# Additional Claude accounts). Names shared with main; logins stay separate.
+ACCOUNT_SHARED="CLAUDE.md settings.json settings.local.json skills statusline-command.sh projects"
+
+cmd_account() {
+  case "${1:-list}" in
+    list)
+      local d alias email json
+      for d in "$CLAUDE_DIR" "$HOME"/.claude-*; do
+        [ -d "$d" ] || continue
+        alias=main; [ "$d" = "$CLAUDE_DIR" ] || alias=${d#"$HOME"/.claude-}
+        json="$(cd -P "$d" && pwd)/.claude.json"
+        [ "$(cd -P "$d" && pwd)" = "$CLAUDE_DIR" ] && json="$HOME/.claude.json"
+        email=$(jq -r '.oauthAccount.emailAddress // "not signed in"' "$json" 2>/dev/null || echo "not signed in")
+        printf '%-10s %-28s %s\n' "$alias" "${d/#$HOME/~}$([ -L "$d" ] && echo " -> main")" "$email"
+      done
+      ;;
+    add)
+      local alias="${2:-}" main=0 dir name
+      [ "${3:-}" = "--main" ] && main=1
+      [[ "$alias" =~ ^[a-z0-9][a-z0-9-]*$ ]] && [ "$alias" != main ] \
+        || die "usage: ag account add <alias> [--main] (alias: a-z 0-9 -, not 'main')"
+      dir="$HOME/.claude-$alias"
+      if [ "$main" = 1 ]; then
+        [ -e "$dir" ] || ln -s "$CLAUDE_DIR" "$dir"
+        [ "$(cd -P "$dir" && pwd)" = "$CLAUDE_DIR" ] || die "$dir exists and is not main"
+      else
+        [ -L "$dir" ] && die "$dir is a symlink (alias of main?)"
+        mkdir -p -m 700 "$dir"
+        for name in $ACCOUNT_SHARED; do
+          [ ! -e "$CLAUDE_DIR/$name" ] || [ -e "$dir/$name" ] || ln -s "$CLAUDE_DIR/$name" "$dir/$name"
+        done
+      fi
+      # One launcher per alias, zsh and fish. Main runs without
+      # CLAUDE_CONFIG_DIR: credentials are keyed on the config dir path.
+      local zenv fenv
+      if [ "$main" = 1 ]; then zenv="env -u CLAUDE_CONFIG_DIR"; fenv="env -u CLAUDE_CONFIG_DIR"
+      else zenv="CLAUDE_CONFIG_DIR=\"\$HOME/.claude-$alias\""; fenv="CLAUDE_CONFIG_DIR=\$HOME/.claude-$alias"; fi
+      grep -q "^claude-$alias() " "$HOME/.zshrc" 2>/dev/null \
+        || printf '\n# lex-claude account %s\nclaude-%s() { %s command lex-claude claude "$@"; }\n' "$alias" "$alias" "$zenv" >> "$HOME/.zshrc"
+      mkdir -p "$HOME/.config/fish/functions"
+      printf 'function claude-%s --description "Claude on account %s (lex-claude)"\n    %s command lex-claude claude $argv\nend\n' \
+        "$alias" "$alias" "$fenv" > "$HOME/.config/fish/functions/claude-$alias.fish"
+      echo "account: $alias -> ${dir/#$HOME/~}$([ "$main" = 1 ] && echo ' (main)')"
+      echo "launcher: claude-$alias (zsh, fish). Sign in once: claude-$alias, then /login."
+      ;;
+    *) die "usage: ag account [list] | add <alias> [--main]" ;;
+  esac
+}
+
+# Move the calling session to another account. Runs move.sh in its own
+# process session so it survives stopping this one.
+cmd_switch() {
+  local alias="${1:-}" id="${CLAUDE_CODE_SESSION_ID:-}" log="$INSTALL_DIR/state/switch.log"
+  [ -n "$alias" ] || { cmd_account list; die "usage: ag switch <alias>"; }
+  [ -n "$id" ] || die "no CLAUDE_CODE_SESSION_ID: run from inside a Claude session (/switch)"
+  [ -e "$HOME/.claude-$alias" ] || [ "$alias" = main ] || die "no account '$alias' (ag account list)"
+  mkdir -p "$(dirname "$log")"
+  echo "--- $(date '+%F %T') switch $id -> $alias" >> "$log"
+  LEX_MOVE_SELF=1 nohup python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
+    bash "$INSTALL_DIR/move.sh" --to "$alias" "$id" >> "$log" 2>&1 < /dev/null &
+  echo "switching to $alias once this turn ends (log: ${log/#$HOME/~})"
 }
 
 cmd_lineage() {
@@ -1753,6 +1825,9 @@ case "${1:-}" in
   rag)          shift; cmd_rag "$@" ;;
   sessions)     shift; cmd_sessions "$@" ;;
   lineage)      shift; cmd_lineage "$@" ;;
+  move)         shift; exec bash "$INSTALL_DIR/move.sh" "$@" ;;
+  switch)       shift; cmd_switch "$@" ;;
+  account)      shift; cmd_account "$@" ;;
   task)         shift; cmd_task "$@" ;;
   usage)        shift; cmd_usage "$@" ;;
   journal)      shift; bash "$INSTALL_DIR/journal.sh" "$@" ;;
