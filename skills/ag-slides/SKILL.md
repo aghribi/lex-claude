@@ -1,6 +1,6 @@
 ---
 name: ag-slides
-description: Build the user's talks from one Quarto source rendered to pptx, Beamer (LaTeX) and revealjs, each in the project's graphical charter taken from the project's own pptx template. Covers the charter build (backgrounds rendered by PowerPoint, template geometry, Quarto format extension), deck scaffolding, the pre-delivery lint, the three-format visual check, editing partner pptx decks with python-pptx, and Keynote hand-off. Use when the user asks to prepare, draft, restyle, check or export a presentation, talk, slides or deck, to set up a project charter or template, or to turn a pptx/Keynote/HTML deck into the single-source format.
+description: Build the user's talks from one Quarto source rendered to pptx, Beamer (LaTeX) and revealjs, each in the project's graphical charter taken from the project's own pptx template. Covers the charter build (backgrounds rendered by PowerPoint, template geometry, Quarto format extension), deck scaffolding, the pre-delivery lint, the three-format visual check, publishing the HTML deck (CERN GitLab pages plus the talk link on aghribi.github.io), editing partner pptx decks with python-pptx, and Keynote hand-off. Use when the user asks to prepare, draft, restyle, check, export or publish a presentation, talk, slides or deck, to set up a project charter or template, or to turn a pptx/Keynote/HTML deck into the single-source format.
 ---
 
 One talk, one `slides.qmd`, three outputs: `<P>-pptx`, `<P>-beamer`, `<P>-revealjs`. The style lives with the project (its charter); this skill holds only the tools. Scripts are in `scripts/` and run with `uv run`.
@@ -132,6 +132,19 @@ Icons sit in `scripts/icons/` (lucide ISC, Simple Icons CC0); `charter.py build`
 3. Lint: `uv run scripts/check_deck.py slides.qmd` (exit 1 on any HIGH: placeholders, `[UNVERIFIED]`, missing figure or footer, slide count over the slot; density against the CAS 2026 limits).
 4. Render, then `uv run scripts/compare.py <deck_dir>`: one row per format. Read the sheet; same slides, same order, nothing clipped or overlapping.
 5. Exports to `exports/`; copy to the shared folder only after approval.
+6. Publish the revealjs deck (on the user's go): CERN pages, then the website link, in one pass. See **Publish**.
+
+## Publish
+
+Both clones are in `_my_active/my_gitpages/`; each `README.md`/`read_me.md` is the reference.
+
+1. **CERN GitLab pages** (`20230911_artifact`, served at `https://aghribi1-presentation-20230911-artifact.docs.cern.ch`): copy the rendered deck to `public/<project>/<YYYYMMDD>_<event>/` with the html renamed `index.html`, plus `<deck>_files/`, `_extensions/`, the deck css and every file under `figures/` the html references (check none is missing). Strip speaker notes unless the user asks for them. `uv run --no-project python tools/make_index.py`, commit, push to master, poll the URL until the new page is live (about 1 to 2 min).
+2. **Website** (`aghribi.github.io`, `https://aghribi.github.io`): the talks page lists only talks the user gives. If someone else presents, ask before listing it.
+   - Talk on CERN Indico with the user as speaker: found by `scripts/data.py`; add nothing but the slides link.
+   - Otherwise add an entry to `data/talks_extra.yml` (`date`, `title`, `event`, `location`, `url`: the contribution or event page; it must resolve). No public event page: `url` is the slides URL.
+   - Map the talk `url` to the slides URL in `data/talks_slides.yml`.
+   - `uv run scripts/data.py all` (the link check drops entries whose URL fails: diff `data/talks.yml` and restore any lost one), commit, push to main; GitHub Actions deploys.
+3. Record both URLs and the commits in the talk's `read_me.md` (Published line).
 
 ## Tools and pitfalls
 
