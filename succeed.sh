@@ -143,7 +143,7 @@ successor_name() {
 # be ready yet. Failures are reported on stderr, not swallowed — a silent
 # "opened" that did not is worse than a printed resume line.
 open_successor() {
-  local id="$1" dir="$2" kick="${3:+ \"$3\"}" app="" err qdir launcher name
+  local id="$1" dir="$2" kick="${3:+ \"$3\"}" rc="$4" app="" err qdir launcher name
   name=$(successor_name "$id" "$dir")
   launcher="$WATCH_DIR/$id.launch"   # separate line: `local a=$1 b=$a` expands $a before a is set
   case "$(uname -s 2>/dev/null)" in Darwin) ;; *) echo "   open: not macOS, no auto-open" >&2; return 1 ;; esac
@@ -166,7 +166,7 @@ open_successor() {
     # so predecessor and successor run in the same mode (cross-session messages
     # between different permission modes are held for approval). Raw claude if
     # ag is not on PATH.
-    printf "cd '%s' && exec /bin/zsh -lic 'if command -v ag >/dev/null 2>&1; then ag claude --resume %s --name %s%s; else claude --resume %s --name %s%s; fi'\n" "$qdir" "$id" "$name" "$kick" "$id" "$name" "$kick"
+    printf "cd '%s' && exec /bin/zsh -lic 'if command -v ag >/dev/null 2>&1; then ag claude %s--resume %s --name %s%s; else claude %s--resume %s --name %s%s; fi'\n" "$qdir" "$rc" "$id" "$name" "$kick" "$rc" "$id" "$name" "$kick"
   } > "$launcher" && chmod +x "$launcher" || { echo "   open: cannot write launcher $launcher" >&2; return 1; }
   case "$app" in
     cmux)
@@ -282,11 +282,20 @@ case "${1:-}" in
     # The identity is one global symlink, read once at session start. After an
     # `ag identity X` from anywhere, the successor loads X, not this session's
     # identity (taken from the état line of this session's transcript).
-    id_warn=""
+    id_warn=""; rc_flag=""
     me="${CLAUDE_CODE_SESSION_ID:-}"; me=${me//[^A-Za-z0-9-]/}
     if [ -n "$me" ]; then
+      pred_log="$(projects_dir "${CLAUDE_PROJECT_DIR:-$PWD}")/$me.jsonl"
       pred_id=$(grep -m1 -o 'état (live) =====\\nidentity: [A-Za-z0-9_-]*' \
-        "$(projects_dir "${CLAUDE_PROJECT_DIR:-$PWD}")/$me.jsonl" 2>/dev/null | head -1 | sed 's/.*identity: //')
+        "$pred_log" 2>/dev/null | head -1 | sed 's/.*identity: //')
+      # Remote Control (/remote-control) logs a bridge_status record when it
+      # connects and an informational "Remote Control disconnected ..." when
+      # it drops. The last of the two says whether this session has it on.
+      rc_last=$(grep -E '"subtype":"(bridge_status|informational)"' "$pred_log" 2>/dev/null \
+        | jq -r 'select(.subtype == "bridge_status"
+            or ((.content // "") | tostring | startswith("Remote Control disconnected")))
+            | .subtype' 2>/dev/null | tail -1)
+      [ "$rc_last" = bridge_status ] && rc_flag="--remote-control "
       cur_id=$(basename "$(readlink "$HOME/.claude/CLAUDE.md" 2>/dev/null)" .md)
       if [ -n "$pred_id" ] && [ "$pred_id" != "$cur_id" ]; then
         id_warn="IDENTITY CHANGED: this session runs as $pred_id, the global identity is now ${cur_id:-?}, so the successor loads ${cur_id:-?}. To keep $pred_id: ag identity $pred_id, then rerun succession."
@@ -362,11 +371,12 @@ the user outranks both). When it tells you it is standing down, carry on alone."
       echo "SUCCESSOR_OK $uuid"
       [ -n "$id_warn" ] && echo "$id_warn"
       kick="$OPENER Then wait for the user."; [ -n "$briefing_file" ] && kick="$OPENER Then: $KICKOFF"
-      echo "successor verified + grounded — resume with:  claude --resume $uuid --name $(successor_name "$uuid" "$PWD") \"$kick\""
+      echo "successor verified + grounded — resume with:  claude ${rc_flag}--resume $uuid --name $(successor_name "$uuid" "$PWD") \"$kick\""
+      [ -n "$rc_flag" ] && echo "remote control: the predecessor has it on, so the successor starts with --remote-control."
       [ -f "$WATCH_DIR/$uuid.left" ] && echo "master watch armed: its first $WATCH turns are judged against the briefing (log: $WATCH_DIR/$uuid.log)."
       [ -n "$from_peer" ] && echo "tutelle: peek with Monitor on:  succeed.sh peek $uuid   (read each finished turn with:  succeed.sh turn $uuid)"
       if [ "$do_open" = "1" ]; then
-        open_successor "$uuid" "$PWD" "$kick" && echo "opened a new terminal window on the successor (cd $PWD)." \
+        open_successor "$uuid" "$PWD" "$kick" "$rc_flag" && echo "opened a new terminal window on the successor (cd $PWD)." \
           || echo "(could not auto-open a window here — use the resume line above)"
       fi
       rm -rf "$tmp" 2>/dev/null || true
