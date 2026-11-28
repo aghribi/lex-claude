@@ -129,7 +129,7 @@ Icons sit in `scripts/icons/` (lucide ISC, Simple Icons CC0); `charter.py build`
 
 1. `read_me.md`, `abstract.md`, `PLAN.md` from the presentation template: key message, audience, slot, one line per slide with its message and evidence. Get the plan approved before writing slides.
 2. Write `slides.qmd`. Text in the user's voice (`ag-voice`); claims sourced (`ag-rag` for the user's own documents).
-3. Lint: `uv run scripts/check_deck.py slides.qmd` (exit 1 on any HIGH: placeholders, `[UNVERIFIED]`, missing figure or footer, slide count over the slot; density against the CAS 2026 limits).
+3. Lint: `uv run scripts/check_deck.py slides.qmd` (exit 1 on any HIGH: placeholders, `[UNVERIFIED]`, missing figure or footer, slide count over the slot, slides titled "Backup..." not counted; density against the CAS 2026 limits).
 4. Render, then `uv run scripts/compare.py <deck_dir>`: one row per format. Read the sheet; same slides, same order, nothing clipped or overlapping.
 5. Exports to `exports/`; copy to the shared folder only after approval.
 6. Publish the revealjs deck (on the user's go): CERN pages, then the website link, in one pass. See **Publish**.

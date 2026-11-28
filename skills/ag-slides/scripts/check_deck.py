@@ -62,7 +62,9 @@ for i, h in enumerate(heads):
             findings.append(("HIGH", where, f"diagram spec not found: {path}"))
     if level == "#" or ".plain" in title:
         continue
-    content += 1
+    # backup slides are shown on demand: checked, not timed
+    if not title.lower().startswith("backup"):
+        content += 1
     words = len(prose(raw).split())
     # a .timeline list is one element; its events are checked against TIMELINE
     tl = re.search(r"^:{3,}\s*\{\.timeline[^}]*\}\s*$(.*?)^:{3,}\s*$", raw, re.S | re.M)
