@@ -175,6 +175,8 @@ $comp-text: mix($body-color, #ffffff, 78%);  // secondary text: tile labels, car
 .reveal .live-tab.on { background: #fff; color: $brand-primary; font-weight: 700; }
 .reveal .live-tabs iframe { flex: 1; width: 100%; max-width: none; max-height: none; border: 0; margin: 0; }
 .reveal .live-tabs iframe[hidden] { display: none; }
+.reveal .live-link { margin-left: auto; align-self: center; border-radius: 999px; padding: 0.3em 1em; background: #fff; color: $brand-primary; font-weight: 700; text-decoration: none; }
+.reveal .live-link[hidden] { display: none; }
 
 // `.lead` (charter.lua): the tinted background as a layer behind the slide content, faded out at the first fragment
 .reveal .slides section .lead-tint { position: fixed; inset: 0; z-index: -1; background-size: contain; background-repeat: no-repeat; background-position: center; transition: opacity 0.6s; margin: 0; }

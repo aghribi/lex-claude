@@ -436,6 +436,8 @@ local function spotlight(div)
 end
 
 -- `.live`: web pages over the whole slide, one tab each: `::: {.tab label="..." src="<url>" poster="<png>"}`.
+-- `link="<url>"` (and `link-label`, default "Open") on a tab: a button at the right of the bar, shown with its tab,
+-- that opens the url in a new browser tab, for a page that refuses framing (Colab) or a link the iframe would trap.
 -- revealjs: a tab bar on top (a click on it also gives the keyboard back to the slides), the pages load with the slide;
 -- beamer and pptx: the first tab's poster, a screenshot of the page.
 local function live(div)
@@ -444,15 +446,20 @@ local function live(div)
     if c.t == "Div" and c.classes:includes("tab") then tabs[#tabs + 1] = c.attributes end
   end
   if quarto.doc.is_format("revealjs") then
-    local bar, frames = {}, {}
+    local bar, links, frames = {}, {}, {}
     for i, t in ipairs(tabs) do
       bar[#bar + 1] = string.format('<button class="live-tab%s" onclick="liveTab(this, %d)">%s</button>',
                                     i == 1 and " on" or "", i - 1, html_esc(t.label))
+      if t.link then
+        links[#links + 1] = string.format('<a class="live-link" data-tab="%d" href="%s" target="_blank" rel="noopener"%s>%s ↗</a>',
+                                          i - 1, html_esc(t.link), i == 1 and "" or " hidden", html_esc(t["link-label"] or "Open"))
+      end
       frames[#frames + 1] = string.format('<iframe data-src="%s"%s></iframe>', html_esc(t.src), i == 1 and "" or " hidden")
     end
-    return pandoc.RawBlock("html", '<div class="live-tabs"><div class="live-bar">' .. table.concat(bar) .. "</div>"
-      .. table.concat(frames) .. "</div><script>function liveTab(b, i) { const r = b.closest('.live-tabs');"
+    return pandoc.RawBlock("html", '<div class="live-tabs"><div class="live-bar">' .. table.concat(bar) .. table.concat(links)
+      .. "</div>" .. table.concat(frames) .. "</div><script>function liveTab(b, i) { const r = b.closest('.live-tabs');"
       .. " r.querySelectorAll('.live-tab').forEach((x, k) => x.classList.toggle('on', k === i));"
+      .. " r.querySelectorAll('.live-link').forEach(a => { a.hidden = +a.dataset.tab !== i; });"
       .. " r.querySelectorAll('iframe').forEach((f, k) => { f.hidden = k !== i; }); }</script>")
   end
   if quarto.doc.is_format("beamer") then
