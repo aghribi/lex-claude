@@ -561,7 +561,9 @@ local function contents(doc)
     body = pandoc.OrderedList(items)
   end
   doc.blocks:insert(first, body)
-  doc.blocks:insert(first, pandoc.Header(2, pandoc.Str("Contents")))
+  local lang = doc.meta.lang and pandoc.utils.stringify(doc.meta.lang) or ""
+  local heading = lang:match("^fr") and "Sommaire" or "Contents"
+  doc.blocks:insert(first, pandoc.Header(2, pandoc.Str(heading)))
   return doc
 end
 
