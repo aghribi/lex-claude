@@ -1,0 +1,58 @@
+#!/bin/bash
+# Job end notification through Slurm mail, delivered to a local folder.
+#
+#   jobping tag <name> [dir]   register a tag for <dir> (default: cwd),
+#                              print the sbatch flags to add
+#   jobping deliver <subject> <body-file>
+#                              called by the Mail rule: write the mail to
+#                              <dir>/.jobs/<jobid>.<state>.txt
+#   jobping wait <dir> <jobid>... print each .jobs file as it lands
+#
+# The registry maps tag to directory; only the tag reaches the site.
+set -euo pipefail
+
+REGISTRY="${JOBPING_REGISTRY:-$HOME/.config/jobping/registry.tsv}"
+CONFIG="${JOBPING_CONFIG:-$HOME/.config/jobping/mail_user}"
+TAG_RE='jp-[0-9a-f]{6}'
+STATE_RE='COMPLETED|OUT_OF_MEMORY|FAILED|TIMEOUT|CANCELLED|NODE_FAIL|PREEMPTED|BOOT_FAIL|DEADLINE'
+
+case "${1:-}" in
+tag)
+    name="$2"
+    [ -s "$CONFIG" ] || { echo "no mail address in $CONFIG" >&2; exit 2; }
+    dir="$(cd "${3:-.}" && pwd)"
+    [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "bad name: $name" >&2; exit 2; }
+    tag="jp-$(openssl rand -hex 3)"
+    mkdir -p "$(dirname "$REGISTRY")" "$dir/.jobs"
+    printf '%s\t%s\t%s\t%s\n' "$tag" "$dir" "$name" \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$REGISTRY"
+    echo "-J $tag-$name --mail-type=END,FAIL,TIME_LIMIT,INVALID_DEPEND" \
+         "--mail-user=$(head -1 "$CONFIG")"
+    ;;
+deliver)
+    subject="$2"
+    tag="$(grep -oE "Name=$TAG_RE" <<<"$subject" | cut -d= -f2 || true)"
+    [ -n "$tag" ] || exit 0
+    dir="$(awk -F'\t' -v t="$tag" '$1 == t {print $2}' "$REGISTRY" | tail -1)"
+    [ -n "$dir" ] && [ -d "$dir" ] || exit 0
+    jobid="$(grep -oE 'Job_id=[0-9_*]+' <<<"$subject" | cut -d= -f2 | tr '*' 'A')"
+    # Subject: "Slurm Job_id=N Name=X Ended, Run time T, STATE, ExitCode E"
+    state="$(grep -oE "$STATE_RE" <<<"$subject" | head -1 || true)"
+    [ -n "$state" ] || state="$(grep -oE "Name=[^ ]+ [A-Za-z]+" \
+        <<<"$subject" | awk '{print toupper($2)}' || true)"
+    out="$dir/.jobs/${jobid:-unknown}.${state:-MAIL}.txt"
+    mkdir -p "$dir/.jobs"
+    { echo "$subject"; echo "received $(date -u +%Y-%m-%dT%H:%M:%SZ)";
+      echo; cat "$3"; } > "$out"
+    ;;
+wait)
+    dir="$2"; shift 2
+    for id in "$@"; do
+        until ls "$dir/.jobs/$id".* >/dev/null 2>&1; do sleep 30; done
+        echo "$(ls "$dir/.jobs/$id".*)"
+    done
+    ;;
+*)
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2
+    ;;
+esac

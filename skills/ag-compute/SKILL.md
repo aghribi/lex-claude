@@ -1,6 +1,6 @@
 ---
 name: ag-compute
-description: Submit and size jobs on the user's compute sites (CC-IN2P3, CRIANN Austral, Jean Zay, Dalia, Adastra) - probe node availability first, estimate time and resources, pick the partition with the earliest start. Use before any sbatch, or when asked where to run a heavy job, why a job is stuck in the queue, or which site or allocation to use.
+description: Submit and size jobs on the user's compute sites (CC-IN2P3, CRIANN Austral, Jean Zay, Dalia, Adastra) - probe node availability first, estimate time and resources, pick the partition with the earliest start, prefer cluster test partitions over a busy laptop for quick runs, and get a local file when a job ends (Slurm mail to jobping). Use before any sbatch, or when asked where to run a heavy job, why a job is stuck in the queue, or which site or allocation to use.
 ---
 
 Run from the laptop over ssh. No agent runs on a compute site. Site reference: `drafts/<site>.md`, from official docs, not yet checked against the machines unless noted below.
@@ -19,6 +19,23 @@ Run from the laptop over ssh. No agent runs on a compute site. Site reference: `
 4. **Allocation.** A shared allocation for another project needs the user's agreement.
 5. **After submitting.** Read the state and reason in `squeue`. A pending job with `ReqNodeNotAvail` or no start time gets probed, then moved or cancelled.
 6. **After the first run.** Compare `sacct -o Elapsed,MaxRSS` with the request, and resize the next submission.
+
+## Where to run quick tests
+
+A run longer than a few minutes, or a laptop already loaded by other work, goes to a cluster test partition rather than the laptop. Several independent runs go as separate jobs, not as parallel processes on the laptop. Memory is sized from a run on the same site: a laptop with plenty of RAM hides it (8 GB request, 7 GB at the OOM kill, CC-IN2P3 2026-12-01).
+
+- CC-IN2P3 `flash`: QoS limit 1 h wall time, 10 submitted jobs per user, 112-core nodes. Started within seconds on 2026-12-01. Longer runs go to `htc`, which had 68 idle nodes the same night.
+- CRIANN `debug`: 30 min, started within minutes (2026-11-02).
+
+## Job end notification (jobping)
+
+Slurm mails the job end to the user; a Mail.app rule hands the mail to `jobping`, which writes it to `<dir>/.jobs/<jobid>.<STATE>.txt` in the local working directory. Nothing polls the site; only a random tag reaches it.
+
+1. At submission: `F=$(~/.claude/skills/ag-compute/jobping/jobping tag <name> <local dir>)` and add `$F` to the `sbatch` flags (job name `jp-<6 hex>-<name>`, mail on END, FAIL, TIME_LIMIT to the address in `~/.config/jobping/mail_user`). The registry `~/.config/jobping/registry.tsv` maps the tag to the directory. An array job sends one mail for the whole array.
+2. Waiting: a local Monitor on `jobping wait <local dir> <jobid>`, which prints each file as it lands. Read the file, then `sacct` once for details.
+3. `.jobs/` is local state: add it to `.gitignore` in a git working tree.
+
+Setup, once per Mac: `jobping/jobping.applescript` copied to `~/Library/Application Scripts/com.apple.mail/`, and a Mail rule set by the user (a standing mail setting): From contains the site's Slurm sender, Subject contains `Name=jp-`; actions: Run AppleScript `jobping.applescript`, then Move Message to a `Slurm` mailbox. The rule fires only while Mail.app runs on this Mac. Unknown tags are ignored; the mail content is written as data, never executed.
 
 Traveling or flaky link: all state on the site, under `sbatch`. Resumable copies (`rsync --partial`) with bounded retries. No job depends on the laptop.
 
