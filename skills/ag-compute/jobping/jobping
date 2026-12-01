@@ -3,17 +3,23 @@
 #
 #   jobping tag <name> [dir]   register a tag for <dir> (default: cwd),
 #                              print the sbatch flags to add
+#   jobping job <tag> <jobid>  record the job id sbatch returned
 #   jobping deliver <subject> <body-file>
 #                              called by the Mail rule: write the mail to
 #                              <dir>/.jobs/<jobid>.<state>.txt
 #   jobping wait <dir> <jobid>... print each .jobs file as it lands
 #
 # The registry maps tag to directory; only the tag reaches the site.
+# The tag is visible to other users of the site (squeue), so a mail is
+# accepted only for a job id recorded under its tag, and the file only
+# wakes the reader: the job state is read from sacct.
 set -euo pipefail
 
 REGISTRY="${JOBPING_REGISTRY:-$HOME/.config/jobping/registry.tsv}"
 CONFIG="${JOBPING_CONFIG:-$HOME/.config/jobping/mail_user}"
+JOBS="${JOBPING_JOBS:-$HOME/.config/jobping/jobs.tsv}"
 TAG_RE='jp-[0-9a-f]{6}'
+SUBJECT_RE="^Slurm (Array Summary )?Job_id=[0-9]+[_*0-9]* .*Name=$TAG_RE-"
 STATE_RE='COMPLETED|OUT_OF_MEMORY|FAILED|TIMEOUT|CANCELLED|NODE_FAIL|PREEMPTED|BOOT_FAIL|DEADLINE'
 
 case "${1:-}" in
@@ -29,18 +35,26 @@ tag)
     echo "-J $tag-$name --mail-type=END,FAIL,TIME_LIMIT,INVALID_DEPEND" \
          "--mail-user=$(head -1 "$CONFIG")"
     ;;
+job)
+    [[ "$2" =~ ^$TAG_RE$ && "$3" =~ ^[0-9]+$ ]] || { echo "bad tag or id" >&2; exit 2; }
+    printf '%s\t%s\n' "$2" "$3" >> "$JOBS"
+    ;;
 deliver)
     subject="$2"
+    [[ "$subject" =~ $SUBJECT_RE ]] || exit 0
     tag="$(grep -oE "Name=$TAG_RE" <<<"$subject" | cut -d= -f2 || true)"
     [ -n "$tag" ] || exit 0
     dir="$(awk -F'\t' -v t="$tag" '$1 == t {print $2}' "$REGISTRY" | tail -1)"
     [ -n "$dir" ] && [ -d "$dir" ] || exit 0
     jobid="$(grep -oE 'Job_id=[0-9_*]+' <<<"$subject" | cut -d= -f2 | tr '*' 'A')"
+    awk -F'\t' -v t="$tag" -v j="${jobid%%_*}" '$1 == t && $2 == j {f=1}
+        END {exit !f}' "$JOBS" 2>/dev/null || exit 0
     # Subject: "Slurm Job_id=N Name=X Ended, Run time T, STATE, ExitCode E"
     state="$(grep -oE "$STATE_RE" <<<"$subject" | head -1 || true)"
     [ -n "$state" ] || state="$(grep -oE "Name=[^ ]+ [A-Za-z]+" \
         <<<"$subject" | awk '{print toupper($2)}' || true)"
-    out="$dir/.jobs/${jobid:-unknown}.${state:-MAIL}.txt"
+    out="$dir/.jobs/$jobid.${state:-MAIL}.txt"
+    [ -e "$out" ] && exit 0
     mkdir -p "$dir/.jobs"
     { echo "$subject"; echo "received $(date -u +%Y-%m-%dT%H:%M:%SZ)";
       echo; cat "$3"; } > "$out"
