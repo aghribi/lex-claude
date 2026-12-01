@@ -1,0 +1,3 @@
+#!/bin/bash
+# Entry point for a Kicker pipe rule, which passes no arguments.
+exec "$(dirname "$0")/jobping" deliver

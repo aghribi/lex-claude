@@ -4,20 +4,23 @@
 #   jobping tag <name> [dir]   register a tag for <dir> (default: cwd),
 #                              print the sbatch flags to add
 #   jobping job <tag> <jobid>  record the job id sbatch returned
-#   jobping deliver <subject> <body-file>
-#                              called by the Mail rule: write the mail to
-#                              <dir>/.jobs/<jobid>.<state>.txt
-#   jobping wait <dir> <jobid>... print each .jobs file as it lands
+#   jobping deliver < mail     called by a Kicker rule (pipe action): stage
+#                              the mail as <jobid>.<state>.eml
+#   jobping wait <dir> <jobid>... move each staged mail to <dir>/.jobs/ as
+#                              it lands, print its path
 #
 # The registry maps tag to directory; only the tag reaches the site.
 # The tag is visible to other users of the site (squeue), so a mail is
 # accepted only for a job id recorded under its tag, and the file only
-# wakes the reader: the job state is read from sacct.
+# wakes the reader: the job state is read from sacct. Mail is staged
+# outside ~/Documents, which macOS keeps from the background mail server.
 set -euo pipefail
 
-REGISTRY="${JOBPING_REGISTRY:-$HOME/.config/jobping/registry.tsv}"
-CONFIG="${JOBPING_CONFIG:-$HOME/.config/jobping/mail_user}"
-JOBS="${JOBPING_JOBS:-$HOME/.config/jobping/jobs.tsv}"
+CONF="$HOME/.config/jobping"
+REGISTRY="${JOBPING_REGISTRY:-$CONF/registry.tsv}"
+JOBS="${JOBPING_JOBS:-$CONF/jobs.tsv}"
+CONFIG="${JOBPING_CONFIG:-$CONF/mail_user}"
+STAGE="${JOBPING_STAGE:-$HOME/.local/state/jobping/inbox}"
 TAG_RE='jp-[0-9a-f]{6}'
 SUBJECT_RE="^Slurm (Array Summary )?Job_id=[0-9]+[_*0-9]* .*Name=$TAG_RE-"
 STATE_RE='COMPLETED|OUT_OF_MEMORY|FAILED|TIMEOUT|CANCELLED|NODE_FAIL|PREEMPTED|BOOT_FAIL|DEADLINE'
@@ -40,12 +43,17 @@ job)
     printf '%s\t%s\n' "$2" "$3" >> "$JOBS"
     ;;
 deliver)
-    subject="$2"
+    mail="$(mktemp)"; trap 'rm -f "$mail"' EXIT
+    cat > "$mail"
+    # Headers end at the first empty line; folded lines start with space.
+    subject="$(tr -d '\r' < "$mail" | awk '/^$/ {exit} {print}' |
+        awk '/^[ \t]/ && s {sub(/^[ \t]+/, " "); h = h $0; next}
+             {s = 0} /^[Ss]ubject:/ {s = 1; h = $0} END {print h}' |
+        sed 's/^[Ss]ubject: *//')"
     [[ "$subject" =~ $SUBJECT_RE ]] || exit 0
-    tag="$(grep -oE "Name=$TAG_RE" <<<"$subject" | cut -d= -f2 || true)"
-    [ -n "$tag" ] || exit 0
-    dir="$(awk -F'\t' -v t="$tag" '$1 == t {print $2}' "$REGISTRY" | tail -1)"
-    [ -n "$dir" ] && [ -d "$dir" ] || exit 0
+    tag="$(grep -oE "Name=$TAG_RE" <<<"$subject" | cut -d= -f2)"
+    awk -F'\t' -v t="$tag" '$1 == t {f=1} END {exit !f}' "$REGISTRY" \
+        2>/dev/null || exit 0
     jobid="$(grep -oE 'Job_id=[0-9_*]+' <<<"$subject" | cut -d= -f2 | tr '*' 'A')"
     awk -F'\t' -v t="$tag" -v j="${jobid%%_*}" '$1 == t && $2 == j {f=1}
         END {exit !f}' "$JOBS" 2>/dev/null || exit 0
@@ -53,17 +61,21 @@ deliver)
     state="$(grep -oE "$STATE_RE" <<<"$subject" | head -1 || true)"
     [ -n "$state" ] || state="$(grep -oE "Name=[^ ]+ [A-Za-z]+" \
         <<<"$subject" | awk '{print toupper($2)}' || true)"
-    out="$dir/.jobs/$jobid.${state:-MAIL}.txt"
-    [ -e "$out" ] && exit 0
-    mkdir -p "$dir/.jobs"
-    { echo "$subject"; echo "received $(date -u +%Y-%m-%dT%H:%M:%SZ)";
-      echo; cat "$3"; } > "$out"
+    mkdir -p "$STAGE"
+    out="$STAGE/$jobid.${state:-MAIL}.eml"
+    [ -e "$out" ] || cp "$mail" "$out"
     ;;
 wait)
     dir="$2"; shift 2
+    mkdir -p "$dir/.jobs"
     for id in "$@"; do
-        until ls "$dir/.jobs/$id".* >/dev/null 2>&1; do sleep 30; done
-        echo "$(ls "$dir/.jobs/$id".*)"
+        until ls "$dir/.jobs/$id".* >/dev/null 2>&1; do
+            for f in "$STAGE/$id".*; do
+                [ -e "$f" ] && mv -n "$f" "$dir/.jobs/"
+            done
+            ls "$dir/.jobs/$id".* >/dev/null 2>&1 || sleep 30
+        done
+        ls "$dir/.jobs/$id".*
     done
     ;;
 *)
