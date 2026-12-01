@@ -3,13 +3,14 @@ name: ag-slides
 description: Build the user's talks from one Quarto source rendered to pptx, Beamer (LaTeX) and revealjs, each in the project's graphical charter taken from the project's own pptx template. Covers the charter build (backgrounds rendered by PowerPoint, template geometry, Quarto format extension), deck scaffolding, the pre-delivery lint, the three-format visual check, publishing the HTML deck (CERN GitLab pages plus the talk link on aghribi.github.io), editing partner pptx decks with python-pptx, and Keynote hand-off. Use when the user asks to prepare, draft, restyle, check, export or publish a presentation, talk, slides or deck, to set up a project charter or template, or to turn a pptx/Keynote/HTML deck into the single-source format.
 ---
 
-One talk, one `slides.qmd`, three outputs: `<P>-pptx`, `<P>-beamer`, `<P>-revealjs`. The style lives with the project (its charter); this skill holds only the tools. Scripts are in `scripts/` and run with `uv run`.
+One talk, one `slides.qmd`, three outputs: `<P>-pptx`, `<P>-beamer`, `<P>-revealjs`. The style lives with the project (its charter). The tools live in the public repo [charter-slides](https://github.com/aghribi/charter-slides), the one source for them: local clone `$CS` = `~/Documents/work_space/resources_active/templates_active/presentations_templates/charter-slides`, scripts in `$CS/tools/`, run with `uv run`. Its README and `docs/` are the reference for people working without Claude (the iRIS and TwinRISE communication staff); keep them in step with any change. Tool changes: edit in `$CS`, rebuild the charters in `$CS/charters/` (iRIS, TwinRISE), render both starter decks in the three formats, commit, push.
 
 ## Where things live
 
 | What | Where |
 |---|---|
-| Charter of project P | inside P, e.g. `projects_active/local_iris/charter/` (never in a folder shared with partners) |
+| Charters of iRIS and TwinRISE | `$CS/charters/` (public repo) |
+| Charter of another project P | inside P, e.g. `projects_active/ARTIFACT/charter/` (never in a folder shared with partners) |
 | A talk | the project's local presentations folder, or `my_presentations_active/<YYYY>/<YYYYMMDD>_<event>/` from the `ag-workspace` template |
 | Shared with partners | exported `.pptx` / `.pdf` only, copied after the user approves |
 
@@ -30,10 +31,10 @@ charter/
 ```
 
 ```sh
-uv run ~/.claude/skills/ag-slides/scripts/charter.py build <charter>
+uv run $CS/tools/charter.py build <charter>
 ```
 
-Build steps: aliases applied, PowerPoint renders each role's layout with placeholders removed (backgrounds), placeholder geometry and master text styles read from the template, Beamer theme and revealjs scss generated from geometry + `_brand.yml`.
+Build steps (macOS, PowerPoint; it may ask once per folder for file access): aliases applied, PowerPoint renders each role's layout with placeholders removed (backgrounds), placeholder geometry and master text styles read from the template, Beamer theme and revealjs scss generated from geometry + `_brand.yml`.
 
 Setting up a new charter:
 1. Copy the official template. Read colours and fonts from the **master and layouts**, not `ppt/theme/theme1.xml`: templates often keep the stock Office theme and hardcode the charter (iRIS does).
@@ -47,7 +48,7 @@ Setting up a new charter:
 ## Deck
 
 ```sh
-uv run ~/.claude/skills/ag-slides/scripts/charter.py deck <charter> <deck_dir>   # install/refresh extension, write _quarto.yml
+uv run $CS/tools/charter.py deck <charter> <deck_dir>   # install/refresh extension, write _quarto.yml; a folder without slides.qmd gets the starter deck
 quarto render slides.qmd                                                       # outputs in build/; pre-render writes _reference.pptx
 ```
 
@@ -67,11 +68,11 @@ format:
   <P>-revealjs: default
 ```
 
-Every deck gets a "Contents" slide ("Sommaire" with `lang: fr` in the front matter) after the title, generated from the `#` and `##` headings by `charter.lua`: never write one by hand. `{.nocontents}` keeps a `##` slide off it; `{subtitle="..."}` on a `#` heading shows that line instead of the section's slide list. Slide roles: `#` section divider, `##` content, `## Title {.plain}` plain background. `## Title {logo="figures/logos/x.png"}` puts a project logo left in the title box and moves the title right, in all three formats (box from the template geometry, `logo_box` and `logo_shift` in `charter.py`); the template logo stays on the right. One block per slide: a list or a table, never both, and no text after a table (pptx moves it to an extra slide). Tables: at most 4 columns, 7 rows, about 10 words per cell. Details that do not fit go in `::: {.notes}`. Two columns: `:::: {.columns}` with two `::: {.column}`. Speaker notes: `::: {.notes}`. Figures: files in `figures/` (draw.io sources next to the export); numbers on slides come from code or a cited source, never typed from memory.
+Every deck gets a "Contents" slide ("Sommaire" with `lang: fr` in the front matter) after the title, generated from the `#` and `##` headings by `charter.lua`: never write one by hand. `contents: false` in the front matter skips it (an organiser's fixed structure); `{.nocontents}` keeps a `##` slide off it; `{subtitle="..."}` on a `#` heading shows that line instead of the section's slide list. Slide roles: `#` section divider, `##` content, `## Title {.plain}` plain background. `## Title {logo="figures/logos/x.png"}` puts a project logo left in the title box and moves the title right, in all three formats (box from the template geometry, `logo_box` and `logo_shift` in `charter.py`); the template logo stays on the right. One block per slide: a list or a table, never both, and no text after a table (pptx moves it to an extra slide). Tables: at most 4 columns, 7 rows, about 10 words per cell. Details that do not fit go in `::: {.notes}`. Two columns: `:::: {.columns}` with two `::: {.column}`. Speaker notes: `::: {.notes}`. Figures: files in `figures/` (draw.io sources next to the export); numbers on slides come from code or a cited source, never typed from memory.
 
-Re-run `charter.py deck` after every charter rebuild.
+Re-run `charter.py deck` after every charter rebuild, and on any deck set up before the move to charter-slides (its hooks point at the old `ag-slides/scripts/`). A deck is self-contained: `_extensions/<P>/` carries the charter files (`charter/`) and the render tools (`tools/`), hooks are relative (`uv run _extensions/<P>/tools/...`), `charter: _extensions/<P>` in `_quarto.yml`; the folder renders on any machine with Quarto, uv and TinyTeX.
 
-Diagrams: `::: {.diagram src="figures/x.yml"}` and an empty closing `:::`. The spec format is in the `scripts/diagram.py` docstring (boxes, flows, text, images, steps with captions). `diagram.py` (pre-render, needs `rsvg-convert`) draws it: revealjs inline SVG with fragments and moving flows, beamer one overlay per step, pptx native shapes in groups that fade in on click. Steps stack, so a `clear:` or a full-canvas image swaps the picture. Icons: `icon="name"` on a card, a lucide name, fetched once into `_icons/`. Beamer has more pages than slides on diagram slides, so `compare.py` rows stop lining up after the first diagram.
+Diagrams: `::: {.diagram src="figures/x.yml"}` and an empty closing `:::`. The spec format is in the `$CS/tools/diagram.py` docstring (boxes, flows, text, images, steps with captions; captions take the bottom 40 pt of the canvas). `diagram.py` (pre-render; `rsvg-convert` when installed, else the resvg wheel, beamer steps then PNG) draws it: revealjs inline SVG with fragments and moving flows, beamer one overlay per step, pptx native shapes in groups that fade in on click. Steps stack, so a `clear:` or a full-canvas image swaps the picture. Icons: `icon="name"` on a card, a lucide name, fetched once into `_icons/`. Beamer has more pages than slides on diagram slides, so `compare.py` rows stop lining up after the first diagram.
 
 ## Components and animation
 
@@ -123,14 +124,14 @@ ESS - finding faults without labels:
 
 A talk at the same workshop or conference is a `talk` link: only the Indico contribution URL, plus an optional n to tie it to a `.sync` point. `talks.py` (pre-render, after `diagram.py`) fetches speaker, title, day, time and room from the event's public export and writes `_talks.json` (the chip label, "K. H. Kim · Mon 17:20", and the title shown on hover in revealjs) and `_talks.qmd`, a "Related talks here" slide listing every linked talk in time order; include it with `{{< include _talks.qmd >}}` before the closing slide. Never type a speaker, time or room by hand: programmes move. Offline, the last `_talks.json` is kept.
 
-Icons sit in `scripts/icons/` (lucide ISC, Simple Icons CC0); `charter.py build` renders them in the charter's secondary colour, so rebuild the charter once after updating the skill.
+Icons sit in `$CS/tools/icons/` (lucide ISC, Simple Icons CC0); `charter.py build` renders them in the charter's secondary colour, so rebuild the charter once after updating the skill.
 
 ## Workflow
 
 1. `read_me.md`, `abstract.md`, `PLAN.md` from the presentation template: key message, audience, slot, one line per slide with its message and evidence. Get the plan approved before writing slides.
 2. Write `slides.qmd`. Text in the user's voice (`ag-voice`); claims sourced (`ag-rag` for the user's own documents).
-3. Lint: `uv run scripts/check_deck.py slides.qmd` (exit 1 on any HIGH: placeholders, `[UNVERIFIED]`, missing figure or footer, slide count over the slot, slides titled "Backup..." not counted; density against the CAS 2026 limits).
-4. Render, then `uv run scripts/compare.py <deck_dir>`: one row per format. Read the sheet; same slides, same order, nothing clipped or overlapping.
+3. Lint: `uv run _extensions/<P>/tools/check_deck.py slides.qmd` (exit 1 on any HIGH: placeholders, `[UNVERIFIED]`, missing figure or footer, slide count over the slot, slides titled "Backup..." not counted; density against the CAS 2026 limits).
+4. Render, then `uv run $CS/tools/compare.py <deck_dir>`: one row per format. Read the sheet; same slides, same order, nothing clipped or overlapping.
 5. Exports to `exports/`; copy to the shared folder only after approval.
 6. Publish the revealjs deck (on the user's go): CERN pages, then the website link, in one pass. See **Publish**.
 
@@ -148,7 +149,7 @@ Both clones are in `_my_active/my_gitpages/`; each `README.md`/`read_me.md` is t
 
 ## Tools and pitfalls
 
-- `scripts/pptx2pdf.sh in.pptx [out.pdf]`: PowerPoint export. It opens files with `open -a` because AppleScript `open` on a path outside PowerPoint's sandbox fails silently.
+- `$CS/tools/pptx2pdf.sh in.pptx [out.pdf]`: PowerPoint export. It opens files with `open -a` because AppleScript `open` on a path outside PowerPoint's sandbox fails silently.
 - revealjs PDF: `npx -y decktape@3 reveal --size 1600x900 --chrome-path "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" build/slides.html build/slides_reveal.pdf` (allowed by the rule `Bash(npx -y decktape@3 *)`). Headless Chrome `--print-to-pdf` prints one blank page.
 - `metadata-files:` is pandoc's `--metadata-file`: it never carries `format:` options. House styles go through the format extension.
 - revealjs output is `build/slides.html` plus `build/slides_files/` and `build/_extensions/<P>/backgrounds/` (copied by the deck's `resources:`). Move or share the whole `build/` folder. Quarto refuses chalkboard in self-contained output, so there is no single-file HTML.
