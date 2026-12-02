@@ -330,6 +330,8 @@ All custom skills are prefixed `ag-` to avoid drowning in native skills or other
 - `ag-succession`: hand this session's work to a fresh, verified successor near the context limit. Persists narrow memory, composes a live briefing, then drives `succeed.sh run` to spawn a successor, have the master verify identity + project understanding, reroll on failure, and stand down once one passes. Triggered automatically by the `Stop` hook past the token threshold; also invokable by hand.
 - `ag-task`: add, list or close a task in the vault store through `ag task`.
 - `ag-task-mail`: turn flagged or "To Do" emails into tasks, read-only on mail.
+- `ag-logbook`: work logbook, one page per working day in the code host's project wiki (cloned next to the code, committed and pushed), or `_journal/log/` without a wiki. Complements the journal: STATUS is the present, the logbook the daily record.
+- `ag-tracker`: project tracker (plan, actions by status, questions raised) as a private Artifact, source in `_journal/trackers/`, markdown mirror `tracker.md` in the wiki.
 - `ag-close`: close a work slice by hand (no successor spawned). Commit/push check, docs-in-step check, and a narrow, repo-specific project-memory update. Use on "on ferme", "wrap up", "c'est bon pour aujourd'hui".
 - `ag-co-scientist`: run a co-scientist loop on a research goal (generate, critique, pairwise-debate ranking, evolve, meta-review) with subagents. Delivers an evidence matrix, ranked hypotheses and discriminating experiments for the user to review.
 - `ag-cheetah`: Cheetah 0.8 conventions, gotchas and RL environment pattern, with `scripts/cheetah_xsuite_check.py` (Cheetah vs Xsuite agree to 1.6e-7 with `drift_kick_drift`).
