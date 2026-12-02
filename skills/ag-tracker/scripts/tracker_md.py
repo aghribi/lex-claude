@@ -9,8 +9,8 @@ import re
 import sys
 from html.parser import HTMLParser
 
-STATUS = {"done": "done", "run": "in progress", "todo": "to do",
-          "block": "waiting"}
+STATUS = {"done": "done", "run": "in progress", "doing": "in progress",
+          "todo": "to do", "block": "waiting", "wait": "waiting"}
 
 
 class Tracker(HTMLParser):
