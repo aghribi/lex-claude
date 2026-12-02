@@ -59,6 +59,8 @@ deliver)
         END {exit !f}' "$JOBS" 2>/dev/null || exit 0
     # Subject: "Slurm Job_id=N Name=X Ended, Run time T, STATE, ExitCode E"
     state="$(grep -oE "$STATE_RE" <<<"$subject" | head -1 || true)"
+    # The time limit mail names no state: "... Reached time limit, Run time T"
+    [[ "$subject" == *" Reached time limit"* ]] && state=TIMEOUT
     [ -n "$state" ] || state="$(grep -oE "Name=[^ ]+ [A-Za-z]+" \
         <<<"$subject" | awk '{print toupper($2)}' || true)"
     mkdir -p "$STAGE"
