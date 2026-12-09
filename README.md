@@ -180,6 +180,16 @@ Background agents, shells and monitors do not survive a move; the kickoff prompt
 
 Ported from MagicLex/lex-claude `move.sh`, without its team mode.
 
+### Concentration reading (cr)
+
+Claude's last reply in Kicker's concentration reading (`web/claude.html`, `web/reading.js`), in a cmux browser pane beside the session. From a Claude pane in cmux:
+
+```
+! cr          # reading.sh open: the reader split, zoomed to the window
+```
+
+Keys in the pane: ↓ ↑ (j k, space) step, u sentence or paragraph, c colours, + − size. cmux's ⌘⇧↩ gives the pane back. The `Stop` hook (`reading.sh stop`) keeps each session's final reply in `state/.reading/` and pushes it to the open reader. Needs Kicker's `make install` (or its three files in `~/.local/share/kicker/web/`) and, once, `sudo ln -s ~/.claude/lex-claude/reading.sh /usr/local/bin/cr`.
+
 ## Kill switches (env vars)
 
 Three escape hatches if you want to neutralise a piece without uninstalling.
@@ -369,6 +379,7 @@ lex-claude/
 ├── direct.sh                    ← UserPromptSubmit: runs `ag <args>` prompts without the model
 ├── digest.sh                    ← UserPromptSubmit rules-digest re-injection
 ├── style.sh                     ← PostToolUse em-dash check on user-facing md
+├── reading.sh                   ← Stop: last reply to the cmux reader; `cr` opens it
 ├── usage.sh                     ← usage logger + `ag usage` report (debloat aid)
 ├── statusline-command.sh        ← managed statusline
 ├── RULES.md                     ← canonical shared rules

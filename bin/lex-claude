@@ -165,6 +165,7 @@ wire_hook() {
   local dicmd="bash $INSTALL_DIR/direct.sh"
   local scmd="bash $INSTALL_DIR/style.sh"
   local sucmd="bash $INSTALL_DIR/succeed.sh"
+  local rcmd="bash $INSTALL_DIR/reading.sh stop"
   local jcmd="bash $INSTALL_DIR/journal.sh start"
   if ! command -v jq >/dev/null 2>&1; then
     echo "warn: jq missing. add hook manually to $SETTINGS (command: $cmd)"
@@ -186,7 +187,7 @@ wire_hook() {
   cp "$SETTINGS" "$bak" 2>/dev/null || true
 
   local out; out=$(mktemp 2>/dev/null) || out="/tmp/ag-settings-out.$$"
-  if jq --arg cmd "$cmd" --arg wcmd "$wcmd" --arg ucmd "$ucmd" --arg dcmd "$dcmd" --arg dicmd "$dicmd" --arg scmd "$scmd" --arg sucmd "$sucmd" --arg jcmd "$jcmd" '
+  if jq --arg cmd "$cmd" --arg wcmd "$wcmd" --arg ucmd "$ucmd" --arg dcmd "$dcmd" --arg dicmd "$dicmd" --arg scmd "$scmd" --arg sucmd "$sucmd" --arg rcmd "$rcmd" --arg jcmd "$jcmd" '
     .hooks //= {} |
     .hooks.SessionStart //= [] |
     .hooks.SessionStart = [
@@ -232,9 +233,9 @@ wire_hook() {
     .hooks.Stop //= [] |
     .hooks.Stop = [
       .hooks.Stop[]
-      | select(all(.hooks[]?; (.command // "") | (test("lex-claude/handoff") or test("lex-claude/succeed")) | not))
+      | select(all(.hooks[]?; (.command // "") | (test("lex-claude/handoff") or test("lex-claude/succeed") or test("lex-claude/reading")) | not))
     ] |
-    .hooks.Stop += [{"hooks":[{"type":"command","command":($sucmd + " check")}]}] |
+    .hooks.Stop += [{"hooks":[{"type":"command","command":($sucmd + " check")}]}, {"hooks":[{"type":"command","command":$rcmd}]}] |
     .hooks.SessionEnd //= [] |
     .hooks.SessionEnd = [
       .hooks.SessionEnd[]
@@ -1464,6 +1465,7 @@ cmd_doctor() {
   _hook_wired "lex-claude/digest" && echo "ok    digest hook wired" || echo "warn  digest hook not wired (rules recall off). run 'ag update'"
   _hook_wired "lex-claude/style" && echo "ok    style hook wired" || echo "warn  style hook not wired (em-dash check off). run 'ag update'"
   _hook_wired "lex-claude/succeed" && echo "ok    succession trigger wired (Stop → succeed.sh check)" || echo "warn  succession trigger not wired (token handoff off). run 'ag update'"
+  _hook_wired "lex-claude/reading" && echo "ok    reading hook wired (Stop → reading.sh stop)" || echo "warn  reading hook not wired (cr reader gets no new reply). run 'ag update'"
   { [ -x "$INSTALL_DIR/master.sh" ] && [ -x "$INSTALL_DIR/succeed.sh" ]; } && echo "ok    master.sh + succeed.sh present" || echo "warn  master.sh/succeed.sh missing (succession broken). run 'ag update'"
   command -v jq >/dev/null 2>&1 && echo "ok    jq present" || echo "warn  jq missing (cold-start check + succession judge run unverified). install jq"
   case "$(command claude auth status 2>/dev/null | jq -r '.loggedIn | tostring' 2>/dev/null)" in
