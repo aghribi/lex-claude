@@ -64,7 +64,7 @@ deliver)
     [ -n "$state" ] || state="$(grep -oE "Name=[^ ]+ [A-Za-z]+" \
         <<<"$subject" | awk '{print toupper($2)}' || true)"
     mkdir -p "$STAGE"
-    out="$STAGE/$jobid.${state:-MAIL}.eml"
+    out="$STAGE/${jobid%%_*}.${state:-MAIL}.eml"
     [ -e "$out" ] || cp "$mail" "$out"
     ;;
 wait)

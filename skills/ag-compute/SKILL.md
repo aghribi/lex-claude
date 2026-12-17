@@ -42,7 +42,7 @@ kick mail rules --add 'subject:Slurm and subject:Job_id and subject:/Name=jp-[0-
     --do "pipe:$HOME/.claude/skills/ag-compute/jobping/jobping-deliver" --do +slurm --do archive
 ```
 
-The rule runs as mail arrives, in Kicker's background server, which macOS keeps out of `~/Documents`: delivery stages to `~/.local/state/jobping/inbox/`, and `jobping wait` (run from the session, which has access) moves the file into the working directory. Mail that fails a check (subject format, tag, recorded job id) is ignored.
+The rule runs as mail arrives, in Kicker's background server, which macOS keeps out of `~/Documents`: delivery stages to `~/.local/state/jobping/inbox/`, and `jobping wait` (run from the session, which has access) moves the file into the working directory. Mail that fails a check (subject format, tag, recorded job id) is ignored. Delivery waits on the laptop's mail sync: after a network loss the file lands at the next successful sync (CRIANN 3415146, 2026-12-02: sent 08:21, DNS down on the laptop 08:19 to 08:30, delivered 08:45). A job overdue by more than a sync round gets one `sacct` check.
 
 Traveling or flaky link: all state on the site, under `sbatch`. Resumable copies (`rsync --partial`) with bounded retries. No job depends on the laptop.
 
