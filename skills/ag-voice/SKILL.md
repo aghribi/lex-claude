@@ -28,6 +28,17 @@ Ground truth is the corpus listed in the user's `Voice.md` (Obsidian work vault;
 | Talk abstract (EN or FR) | Seminars, workshops, invited talks | A narrative, never an inventory of projects and numbers. Open on a question or a concrete scene, build a tension, turn it, end on what is still open or what the audience can do. One or two images or plain idioms are welcome. One or two telling episodes (a mistake caught, a surprise) replace the list of figures. 150 to 250 words. Abstracts of conference papers (IPAC and the like) stay in the paper register. |
 | Email / short form | Collaborators, EU officers, admin | See **Email register** below. |
 
+## Paper and technical report register
+
+Structure rules from open guidance (Mensh and Kording, PLoS Comput Biol 2017; Gopen and Swan, Am. Sci. 1990; Swales CARS moves; APS style guide; Nature summary-paragraph guide; K-Dense scientific-writing skill, MIT), kept where they agree with the corpus.
+
+- **Abstract.** One paragraph, written last, in this order: context, the gap and why it matters, the approach, the results with numbers, uncertainty and denominators, the conclusion that answers the gap. About 200 to 300 words. No references, equations or coined words; acronyms defined. Every number and claim is the one in the body, with the same scope.
+- **Introduction as a narrative.** A funnel: the field and why it matters, what is known, the gap, then this work and what it finds. Each paragraph orients, states what is known and ends on what is open. The last paragraph previews the results. No broad literature survey; no "no prior work" without a search behind it.
+- **Paragraphs.** One point per paragraph: an orienting sentence, the content, the conclusion. A results paragraph opens with its question and ends with the answer; a figure title states what the figure shows.
+- **Sentences.** Old information first, new information at the end (stress position). Subject and verb close together; the action in the verb. One term per concept, kept through the text: no synonym swapping.
+- **Methods for a reader who has never seen the code.** No script, function, class or step names, no internal run ids in the text: name what a stage does ("fault-category classifier", "free-decay fit"). Each stage in three beats: what goes in and comes out, why it is needed, what it buys. Thresholds, versions and whether an analysis is confirmatory or exploratory are stated. Code names go to a table in an appendix or to the repository.
+- **Negative and inconclusive results.** State what was tested, the result with its number, and what it rules out or leaves open. Write the positive statement of what was found: "the separation stays at ROC AUC 0.82 from 375 ms before the trip", never "the separation is a state difference, not a precursor". No process log: design notes, pre-registration and "the rule is applied as written" are method facts, given once in Methods as "criteria fixed before the analysis". Name the concrete biases and their direction; no generic limitations paragraph.
+
 ## Email register
 
 Calibrated on about 7,500 sent emails since 2024 (GANIL, CERN, CNRS accounts; English 59 %, French 41 %), read through the read-only Apple Mail index. Patterns only; no email content is stored here.
@@ -59,6 +70,10 @@ Adapted from the lex-claude `lc-voice` checklist (MagicLex upstream), calibrated
 6. No "it's not X, it's Y", no "N of X before Y" cadence, no triads of adjectives.
 7. Grep for em dashes and rewrite them.
 8. Every number, date, partner role and facility name is from the corpus or the user. Never invented.
+9. No contrast framing: "X, not Y", "rather than", "instead of", "is no longer". State what is. Keep a contrast only when the reader needs both halves to act, and then as two positive statements.
+10. No process-log or prompt-log language: "a design note was written", "each rule is applied as written", "as decided", "the table below compares", "compiled from".
+11. No rebuttal of a position nobody took, no one-line verdict restating the paragraph.
+12. No internal names (scripts, functions, steps, run ids) outside the code appendix.
 
 ## Rules of engagement
 
